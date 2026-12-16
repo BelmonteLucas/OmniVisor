@@ -179,6 +179,133 @@ L'agent s'exécute avec des droits élevés sur tout le parc : compromettre Omni
 | ENF-09 | Compatibilité | Windows 10/11, Windows Server 2019 et plus récent, PowerShell 5.1 ; Debian 12 et Ubuntu 22.04 et plus récent |
 | ENF-10 | Licences | Uniquement des composants open source compatibles avec une diffusion publique du dépôt |
 
+## 9. Architecture cible et environnement de test
+
+### 9.1 Composants
+
+```
+ Parc audité                              Console OmniVisor (Docker)
+┌─────────────────────┐                ┌──────────────────────────────┐
+│ Agent PowerShell    │── TLS mutuel ─▶│ API de collecte              │
+│ (postes, AD)        │  résultats     │  └ vérification signature   │
+├─────────────────────┤  signés        │ Moteur de règles             │
+│ Script Linux        │───────────────▶│  └ un fichier / référentiel │
+└─────────────────────┘                │ Base de données (historique) │
+                                       │ Interface web (scores)       │
+                                       │ IA locale (Ollama, après V1) │
+                                       └──────────────────────────────┘
+```
+
+Les choix de langage, de framework web et de base de données sont à justifier dans `docs/architecture/` sous forme de décisions d'architecture courtes (contexte, options, décision, conséquences).
+
+### 9.2 Lab de démonstration
+
+Le lab tourne sur le serveur de virtualisation de l'équipe. Il est décrit ici par rôle uniquement ; les adresses et noms d'hôtes ne sont pas publiés dans ce dépôt.
+
+| Machine | Rôle | RAM indicative | Responsable |
+|---|---|---|---|
+| Windows Server | Contrôleur de domaine (AD, DNS, GPO) | 4 à 6 Go | Lucas |
+| Windows 11 n° 1 | Poste « bien configuré » | 4 Go | Lucas |
+| Windows 11 n° 2 | Poste « mal configuré » | 4 Go | Lucas |
+| Linux | Serveur de fichiers ou web | 2 Go | Evan |
+| Linux | Console centrale (serveur, base, tableau de bord) | 4 Go | Jakub |
+| Linux | IA locale (Ollama) | 8 à 12 Go | Evan |
+
+Les licences Windows d'évaluation expirent : un script de reconstruction du lab (création des VM, promotion du domaine, application des configurations « bonne » et « mauvaise ») est prévu pour le remonter rapidement.
+
+## 10. Organisation, jalons et livrables
+
+### 10.1 Rôles
+
+| Membre | Responsabilité principale |
+|---|---|
+| Lucas BELMONTE | Agents et contrôles Windows / AD, lab Windows |
+| Jakub WERLINSKI | Plateforme et sécurité : communications, console, stockage des résultats |
+| Evan RATSIMANOHATRA | Moteur de règles, référentiels, contrôles Linux, IA locale |
+
+Le lab, les tests et la documentation sont partagés.
+
+### 10.2 Outils
+
+| Besoin | Outil |
+|---|---|
+| Code, revues, releases | GitHub (branches + pull requests relues, tags par version) |
+| Suivi des tâches | Trello |
+| Planning et grille des contrôles | Tableur partagé (Gantt et onglets de cadrage) |
+| Intégration continue | GitHub Actions : tests, lint, analyse des secrets et des dépendances |
+
+### 10.3 Jalons
+
+| Jalon | Date | Livrables |
+|---|---|---|
+| Fiche de lancement | 11 octobre 2026 | Fiches projet annuel et EngrainaGES (fait) |
+| Cadrage (T1, sans note) | Décembre 2026 | Ce cahier des charges, grille des contrôles, lab, dépôt et tableau initialisés, premier contrôle de bout en bout |
+| **Rendu T2 — bêta** | **11 avril 2027, 23h59** | Version bêta exécutable, rapport intermédiaire (~30 pages), vidéo de démonstration, installation reproductible, dépôt à jour avec tags |
+| **Rendu T3 — livraison finale** | **11 juillet 2027, 23h59** | Rapport final, version livrée, preuves accessibles au jury |
+| Soutenance | Juillet 2027 (date SI à confirmer) | Présentation et démonstration |
+
+### 10.4 Jalons internes proposés
+
+| Fin | Objectif |
+|---|---|
+| Janvier 2027 | Un contrôle Windows et un contrôle Linux remontent jusqu'à la console |
+| Février 2027 | Tous les contrôles V1, moteur de règles avec les deux référentiels, TLS mutuel |
+| Mars 2027 | Score, historique, scénario de démo complet, gel des fonctionnalités de la bêta |
+| Mai 2027 | Signature des résultats, rôles, IA locale |
+| Juin 2027 | Tests d'attaque, corrections, export PDF, documentation finale |
+
+## 11. Risques
+
+| ID | Risque | Probabilité | Impact | Mesure |
+|---|---|---|---|---|
+| R1 | Trop de contrôles ou de référentiels, rien n'est fini | Haute | Fort | Limite de 15 contrôles en V1, priorités MoSCoW, gel des fonctionnalités en mars |
+| R2 | Rattachement contrôle ↔ mesure ReCyF imprécis ou contestable | Moyenne | Fort | Chaque rattachement cite l'article ou la mesure, revue croisée par un second membre |
+| R3 | Expiration des licences Windows d'évaluation | Haute | Moyen | Script de reconstruction du lab, snapshots avant démo |
+| R4 | L'agent devient une faille sur le parc | Moyenne | Fort | Exigences ES-01 à ES-10, modèle de menaces, tests d'attaque |
+| R5 | Ressources du serveur insuffisantes (IA locale gourmande) | Moyenne | Moyen | IA après la V1, modèle léger, arrêt des VM non utilisées |
+| R6 | Évolution du ReCyF ou des textes NIS 2 en cours d'année | Moyenne | Faible | Référentiels versionnés dans des fichiers séparés du code |
+| R7 | Indisponibilité d'un membre | Moyenne | Moyen | Revues croisées, documentation au fil de l'eau, aucune brique connue d'une seule personne |
+| R8 | Fuite d'informations sur l'infrastructure via le dépôt public | Faible | Fort | Aucune IP, aucun nom d'hôte, aucun secret ; analyse des secrets en CI |
+
+## 12. Recette : comment on prouve que c'est fini
+
+La bêta est validée quand le **scénario de référence** passe de bout en bout, filmé pour la vidéo de démonstration :
+
+1. Le lab est remis dans son état initial par le script de reconstruction.
+2. Un scan complet est lancé depuis la console.
+3. OmniVisor détecte sur le poste « mal configuré » : BitLocker inactif, SMBv1 activé, un compte administrateur dont le mot de passe n'expire jamais.
+4. Chaque écart est affiché avec les mesures du guide d'hygiène ANSSI et du ReCyF qu'il concerne.
+5. L'administrateur corrige les trois écarts sur le poste.
+6. Un second scan est lancé : les trois contrôles passent au vert et le score de chaque référentiel augmente.
+7. L'historique montre les deux scans et l'évolution.
+
+En complément, chaque exigence marquée **M** a un test (automatique quand c'est possible) référencé dans une matrice de traçabilité exigence → test → résultat, tenue dans `docs/recette/`. Le poste « bien configuré » sert de témoin : il ne doit remonter aucun faux positif sur les contrôles retenus.
+
+## 13. Points ouverts
+
+| # | Question | Qui tranche | Échéance |
+|---|---|---|---|
+| 1 | Valider la liste des 12 à 15 contrôles V1 (colonne « Retenu ? ») | Équipe | Janvier 2027 |
+| 2 | Choix du langage et du framework de la console, et de la base de données | Jakub, avec l'équipe | Janvier 2027 |
+| 3 | Format des fichiers de référentiel (YAML ou JSON) et du résultat d'agent | Evan | Janvier 2027 |
+| 4 | Mode de déploiement de l'agent Windows (GPO, tâche planifiée, exécution distante) | Lucas | Février 2027 |
+| 5 | Méthode de calcul du score (pondération par criticité ou non) | Evan | Février 2027 |
+| 6 | Date de soutenance pour la filière SI | Formateur | À confirmer |
+
+## 14. Glossaire
+
+| Terme | Définition |
+|---|---|
+| **ANSSI** | Agence nationale de la sécurité des systèmes d'information |
+| **CIS** | Center for Internet Security, éditeur des benchmarks de configuration |
+| **LAPS** | Local Administrator Password Solution : mots de passe d'administrateur local uniques par poste |
+| **MoSCoW** | Méthode de priorisation : Must, Should, Could, Won't |
+| **NIS 2** | Directive européenne sur la sécurité des réseaux et des systèmes d'information |
+| **ReCyF** | Référentiel publié par l'ANSSI pour la mise en œuvre de NIS 2 en France |
+| **STRIDE** | Méthode de modélisation des menaces (usurpation, falsification, répudiation, divulgation, déni de service, élévation de privilèges) |
+| **TLS mutuel** | Chiffrement où le client et le serveur présentent chacun un certificat |
+
+---
 
 ## Historique des versions
 
