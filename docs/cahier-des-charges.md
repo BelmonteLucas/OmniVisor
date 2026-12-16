@@ -99,6 +99,86 @@ Un même scan alimente plusieurs référentiels : un contrôle technique est ex�
 - Scan réseau actif ou test d'intrusion du parc client.
 - Hébergement SaaS des résultats.
 
+## 5. Exigences fonctionnelles
+
+Priorités selon la méthode MoSCoW : **M** (indispensable à la bêta), **S** (attendu au T3), **C** (souhaitable), **W** (exclu de cette année).
+
+| ID | Exigence | Priorité | Critère d'acceptation |
+|---|---|---|---|
+| EF-01 | L'agent Windows exécute les contrôles Windows/AD retenus et produit un résultat structuré (JSON) | M | Sur le poste « mal configuré », chaque contrôle retourne un statut conforme / non conforme / erreur avec la valeur constatée |
+| EF-02 | Le script Linux exécute les contrôles Linux retenus avec le même format de sortie | M | Même format de résultat que EF-01, validé par un schéma JSON |
+| EF-03 | Les résultats sont envoyés à la console de façon authentifiée | M | Un agent non enrôlé est refusé par la console |
+| EF-04 | Le moteur de règles charge un fichier par référentiel (YAML ou JSON) | M | Ajouter un fichier de référentiel de test fait apparaître un nouveau score sans changer le code |
+| EF-05 | Chaque contrôle est rattaché à une ou plusieurs mesures de référentiel | M | La console affiche, pour un écart, la ou les mesures ANSSI et ReCyF concernées |
+| EF-06 | La console calcule un score par référentiel et par machine | M | Le calcul est documenté et reproductible à la main sur un exemple |
+| EF-07 | La console conserve l'historique des scans | M | Deux scans successifs sont comparables et l'évolution du score est affichée |
+| EF-08 | Authentification des utilisateurs de la console | M | Accès refusé sans compte, mots de passe hachés (Argon2 ou bcrypt) |
+| EF-09 | Gestion des rôles dans la console (administrateur, lecteur) | S | Un lecteur ne peut ni enrôler un agent ni supprimer un scan |
+| EF-10 | Explication des écarts par une IA locale | S | L'explication cite le contrôle et la mesure, et n'appelle aucun service externe |
+| EF-11 | Export PDF du rapport de conformité | S | Le PDF reprend score, écarts, preuves et date du scan |
+| EF-12 | Questionnaire des mesures organisationnelles | C | Les réponses entrent dans le score avec la mention « déclaratif » |
+| EF-13 | Correction automatique des écarts | W | — |
+
+## 6. Contrôles de la V1
+
+La grille complète est tenue dans le tableur de l'équipe (onglet « Les checks »). Elle compte 27 contrôles candidats : 16 Windows / AD (W1 à W16) et 11 Linux (L1 à L11), chacun avec sa cible, son référentiel source, sa pertinence, sa charge, sa priorité et son responsable.
+
+Pour respecter la limite de 12 à 15 contrôles, la sélection V1 retient des contrôles **P1**, en privilégiant ceux à charge faible, et ajoute BitLocker (W11, P2) parce qu'il fait partie du scénario de démonstration :
+
+| ID | Contrôle | Cible | Source | Responsable |
+|---|---|---|---|---|
+| W1 | Politique de mots de passe | Win/AD | CIS / ANSSI | Lucas |
+| W3 | Comptes dont le mot de passe n'expire jamais | Win/AD | CIS | Lucas |
+| W5 | Compte Invité désactivé | Win/AD | CIS | Lucas |
+| W6 | Inventaire des administrateurs | AD | ANSSI | Lucas |
+| W7 | LAPS déployé | AD | Microsoft / ANSSI | Lucas |
+| W9 | Signature SMB requise et SMBv1 désactivé | Win/AD | CIS | Lucas |
+| W11 | BitLocker actif | Win | CIS / ISO 27001 | Jakub |
+| W12 | Defender actif et à jour | Win | CIS | Jakub |
+| W13 | Correctifs Windows appliqués | Win | CIS / ANSSI | Jakub |
+| W14 | Pare-feu Windows actif sur tous les profils | Win | CIS | Jakub |
+| W16 | Journalisation d'audit | Win/AD | CIS | Jakub |
+| L1 | Connexion SSH root désactivée | Linux | CIS / ANSSI | Jakub |
+| L2 | Authentification SSH par clé uniquement | Linux | CIS / ANSSI | Jakub |
+| L5 | Mises à jour automatiques | Linux | CIS / ANSSI | Evan |
+| L11 | sudoers sans NOPASSWD | Linux | CIS / ANSSI | Evan |
+
+Cette sélection de 15 contrôles est une **proposition** : la colonne « Retenu ? » de la grille doit être validée par l'équipe (voir [points ouverts](#13-points-ouverts)). Les autres contrôles restent candidats pour le T3.
+
+Pour chaque contrôle retenu, la fiche technique (dans `docs/controles/`) précise : la méthode de collecte, la valeur attendue, les mesures de référentiel rattachées et la façon de reproduire l'écart dans le lab.
+
+## 7. Exigences de sécurité de l'outil
+
+L'agent s'exécute avec des droits élevés sur tout le parc : compromettre OmniVisor reviendrait à compromettre le client. La sécurité de l'outil fait donc partie du livrable.
+
+| ID | Exigence | Priorité | Vérification |
+|---|---|---|---|
+| ES-01 | Moindre privilège : l'agent n'utilise que les droits nécessaires à la lecture, il n'écrit rien sur la machine auditée en dehors de son répertoire | M | Revue du code et liste des droits documentée |
+| ES-02 | Communications agent → console en TLS mutuel (certificat par agent) | M | Une connexion sans certificat client valide est rejetée |
+| ES-03 | Résultats signés par l'agent et vérifiés par la console | M | Un résultat modifié après signature est refusé et journalisé |
+| ES-04 | Aucun secret en clair dans le dépôt ni dans les fichiers de configuration | M | Analyse automatique des secrets en CI (gitleaks ou équivalent) |
+| ES-05 | Console protégée contre les attaques web courantes (OWASP Top 10) | M | Tests documentés : injection, XSS, CSRF, contrôle d'accès |
+| ES-06 | Journalisation des actions de la console (connexions, enrôlements, suppressions) | S | Les journaux permettent de retracer qui a fait quoi |
+| ES-07 | Modèle de menaces de l'agent et de la console (STRIDE) | S | Document dans `docs/securite/`, mis à jour au T3 |
+| ES-08 | Tests d'attaque sur l'agent et la console avant livraison | S | Rapport de tests avec correctifs ou risques acceptés |
+| ES-09 | Dépendances analysées pour les vulnérabilités connues | S | Analyse en CI, aucune vulnérabilité critique non traitée |
+| ES-10 | IA locale sans accès réseau sortant ni capacité d'action | S | Le conteneur de l'IA n'a pas de route vers Internet |
+
+## 8. Exigences non fonctionnelles
+
+| ID | Exigence | Cible |
+|---|---|---|
+| ENF-01 | Données locales | Aucune donnée de scan ne sort de l'infrastructure du client |
+| ENF-02 | Installation reproductible | Console installable par `docker compose up` et un fichier de configuration documenté |
+| ENF-03 | Performance | Scan complet d'un poste en moins de 2 minutes ; console fluide jusqu'à 500 machines (à vérifier par test de charge) |
+| ENF-04 | Fiabilité | Un contrôle qui échoue renvoie « erreur » sans bloquer les autres contrôles |
+| ENF-05 | Extensibilité | Un contrôle ou un référentiel s'ajoute sans modifier le cœur du moteur |
+| ENF-06 | Traçabilité | Chaque résultat garde la date, la machine, la version de l'agent et la version du référentiel |
+| ENF-07 | Qualité | Tests unitaires sur le moteur de règles et le calcul de score, exécutés en CI à chaque pull request |
+| ENF-08 | Langue | Interface et documentation en français |
+| ENF-09 | Compatibilité | Windows 10/11, Windows Server 2019 et plus récent, PowerShell 5.1 ; Debian 12 et Ubuntu 22.04 et plus récent |
+| ENF-10 | Licences | Uniquement des composants open source compatibles avec une diffusion publique du dépôt |
+
 
 ## Historique des versions
 
